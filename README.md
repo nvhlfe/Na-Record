@@ -1,0 +1,41 @@
+# Na Record Studio
+
+Ứng dụng **Studio đa track** cho Android, xây lại từ Na Record. Bản này giữ nguyên lõi timeline đã có: nạp nhạc nền, tạo nhiều layer, thu đè đúng vị trí playhead, cắt/chia/dời/fade clip, mixer, EQ/hiệu ứng, lưu project và trộn xuất MP3/WAV.
+
+## Có trong bản Studio 1.0
+
+- Nạp MP3, WAV, M4A, AAC làm nhạc nền hoặc hiệu ứng.
+- Tạo nhiều layer nhạc/hiệu ứng/thu âm; ARM layer rồi thu đè tại playhead.
+- Kéo clip để dời, kéo tay nắm để co ngắn, chia clip và tạo fade; không phá huỷ file gốc.
+- Mixer: volume, pan, mute/solo từng layer; hiệu ứng giọng gồm EQ, compressor, gate, reverb và echo.
+- Trộn toàn project ra MP3 192 kbps hoặc WAV; lưu/mở project `.thuam`, có tự lưu.
+- Thu nền bằng foreground service, thông báo trạng thái và chống ngủ màn hình trong khi thu/xuất.
+- Lưu/xuất theo mảnh vào file tạm, đồng bộ xuống đĩa trước khi công bố; sau đó đọc lại toàn bộ file để kiểm tra đúng số byte. File hỏng hoặc rỗng sẽ bị xoá thay vì báo lưu thành công.
+- Project `.thuam` được lưu vào Downloads, âm thanh xuất vào Music; nếu thiết bị từ chối vị trí chính, app thử thư mục dự phòng và báo đúng vị trí thực tế.
+- Điều chỉnh UI điện thoại: vùng chạm timeline/trim lớn hơn, tab cuộn ngang, nút thao tác tối thiểu 44–48 dp và giảm kích thước biểu tượng trang trí.
+
+## Build APK
+
+### Cách 1 — GitHub Actions (không cần Android Studio)
+
+1. Tạo repository GitHub mới, rồi tải toàn bộ thư mục này lên nhánh `main`.
+2. Mở tab **Actions** và cho phép workflow `Build Android APK` chạy.
+3. Khi chạy xong, mở workflow gần nhất → **Artifacts** → tải `NaRecordStudio-debug-apk`.
+4. Giải nén và cài `app-debug.apk` trên điện thoại. Android sẽ hỏi quyền cài ứng dụng không rõ nguồn gốc lần đầu.
+
+### Cách 2 — Android Studio
+
+1. Cài Android Studio với Android SDK Platform 35 và JDK 17.
+2. Mở thư mục này bằng Android Studio.
+3. Chọn **Build > Build APK(s)**. APK debug sẽ ở `app/build/outputs/apk/debug/app-debug.apk`.
+
+Để phát hành lâu dài, tạo khóa ký release riêng trong Android Studio. Không dùng `debug.keystore` của app cũ.
+
+Mỗi lần build GitHub cũng chạy Android Lint. Nếu workflow không qua, tải artifact `NaRecordStudio-lint-report` để xem báo cáo trước khi cài APK.
+
+## UX đã điều chỉnh cho Studio trên điện thoại
+
+- Timeline có layer header rộng hơn; tay nắm trim rộng 34 px để dễ kéo bằng ngón tay.
+- Các thao tác chỉnh sâu nằm trong panel layer sau khi chọn clip; màn chính vẫn ưu tiên thêm layer, định vị và thu.
+- Mixer và hiệu ứng tách tab, tránh phải nhồi nhiều icon/slider vào cùng màn hình.
+- Mọi nút chạm chính có chiều cao tối thiểu 44 px; tab vẫn nhìn đủ trên máy nhỏ nhờ cuộn ngang.
