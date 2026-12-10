@@ -15,6 +15,8 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.PowerManager;
 import android.view.WindowManager;
+import android.view.View;
+import android.view.WindowInsets;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Base64;
@@ -1387,6 +1389,20 @@ public class MainActivity extends Activity {
         webView.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(webView);
+
+        // On Android 15, targetSdk 35 apps are rendered edge-to-edge even
+        // when the old decor-fit flag is set. Give the WebView the real system
+        // insets so HTML never starts behind the status or navigation icons.
+        if (Build.VERSION.SDK_INT >= 30) {
+            webView.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                    android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                    return insets;
+                }
+            });
+            webView.requestApplyInsets();
+        }
 
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
