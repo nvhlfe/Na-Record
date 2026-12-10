@@ -1,5 +1,12 @@
 # Na Record Studio
 
+## Studio 1.1 — project-safe storage
+
+- Default project saves are self-contained: audio is embedded in the `.thuam` package, so it can be opened after files are moved or on another phone.
+- Working audio for a new project is kept alongside it at `Documents/NaRecord/DuAn/<project-id>/audio`; the project package is stored in the same project folder.
+- Legacy v5 projects automatically retry their saved URI, exact path, then a narrow scan of NaRecord's old and new folders. It never scans unrelated user folders.
+- The phone layer panel now uses full-width sliders and a two-column action layout with 48 px touch targets.
+
 Ứng dụng **Studio đa track** cho Android, xây lại từ Na Record. Bản này giữ nguyên lõi timeline đã có: nạp nhạc nền, tạo nhiều layer, thu đè đúng vị trí playhead, cắt/chia/dời/fade clip, mixer, EQ/hiệu ứng, lưu project và trộn xuất MP3/WAV.
 
 ## Có trong bản Studio 1.0

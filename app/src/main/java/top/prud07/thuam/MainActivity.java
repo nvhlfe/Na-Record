@@ -388,6 +388,16 @@ public class MainActivity extends Activity {
          *  or "ERROR: ..." on failure. */
         @JavascriptInterface
         public String copyPickedToData(String name) {
+            return copyPickedToDirectory(name, "Music/thuam/NaRecord-Data/imports");
+        }
+
+        /** Keeps imported audio with its project instead of a shared cache. */
+        @JavascriptInterface
+        public String copyPickedToProject(String name, String projectId) {
+            return copyPickedToDirectory(name, projectAudioDir(projectId));
+        }
+
+        private String copyPickedToDirectory(String name, String relDir) {
             try {
                 String safe = null;
                 if (name != null && name.trim().length() > 0) {
@@ -412,8 +422,8 @@ public class MainActivity extends Activity {
                 if (displayName == null || displayName.length() == 0) {
                     return "ERROR: Không rõ tên file nguồn";
                 }
-                Uri result = copyUriToImports(srcUri, displayName);
-                return "OK:Music/thuam/NaRecord-Data/imports:" + result.toString();
+                Uri result = copyUriToManagedDir(srcUri, displayName, relDir);
+                return "OK:" + relDir + ":" + result.toString();
             } catch (Exception e) {
                 return "ERROR: " + shortMsg(e);
             }
@@ -439,6 +449,19 @@ public class MainActivity extends Activity {
                             MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
                             dir, nm);
                     if (u != null) return u.toString();
+                    u = queryUriByRelPath(
+                            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                            dir, nm);
+                    if (u != null) return u.toString();
+                    Uri[] known = new Uri[]{
+                            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                            MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    };
+                    for (Uri collection : known) {
+                        u = queryUriByKnownName(collection, nm);
+                        if (u != null) return u.toString();
+                    }
                 }
                 return "";
             } catch (Exception e) {
@@ -589,6 +612,26 @@ public class MainActivity extends Activity {
         return null;
     }
 
+    /** Recovery scan is deliberately limited to NaRecord's known folders. */
+    private Uri queryUriByKnownName(Uri collection, String name) {
+        Cursor c = null;
+        try {
+            String selection = MediaStore.MediaColumns.DISPLAY_NAME + "=? AND ("
+                    + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR "
+                    + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR "
+                    + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? )";
+            c = getContentResolver().query(collection,
+                    new String[]{MediaStore.MediaColumns._ID}, selection,
+                    new String[]{name, "Music/thuam/%", "Download/thuam/%", "Documents/NaRecord/%"},
+                    MediaStore.MediaColumns.DATE_MODIFIED + " DESC");
+            if (c != null && c.moveToFirst()) {
+                return ContentUris.withAppendedId(collection, c.getLong(0));
+            }
+        } catch (Exception ignored) { }
+        finally { if (c != null) c.close(); }
+        return null;
+    }
+
     /** Throws unless the just-written file can be read back in full through
      *  its own URI. Checking the exact byte count prevents a MediaStore entry
      *  that exists but contains only the first buffered block of an export. */
@@ -620,12 +663,19 @@ public class MainActivity extends Activity {
      *  identical existing copy (same name + same size) is reused instead
      *  of duplicating. The result is verified by reading it back. */
     private Uri copyUriToImports(Uri srcUri, String displayName) throws Exception {
+        return copyUriToManagedDir(srcUri, displayName, "Music/thuam/NaRecord-Data/imports");
+    }
+
+    /** Copies a picked document into the supplied stable project folder. */
+    private Uri copyUriToManagedDir(Uri srcUri, String displayName, String requestedDir) throws Exception {
         ContentResolver cr = getContentResolver();
         long srcSize = queryOpenableSize(srcUri);
-        String relDir = "Music/thuam/NaRecord-Data/imports";
+        String relDir = sanitizeRelDir(requestedDir);
         if (Build.VERSION.SDK_INT >= 29) {
-            Uri collection = MediaStore.Audio.Media.getContentUri(
-                    MediaStore.VOLUME_EXTERNAL_PRIMARY);
+            boolean music = relDir.equals("Music") || relDir.startsWith("Music/");
+            Uri collection = music
+                    ? MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    : MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
             Uri existing = queryUriByRelPath(collection, relDir, displayName);
             if (existing != null) {
                 long exSize = queryMediaSize(existing);
@@ -663,8 +713,10 @@ public class MainActivity extends Activity {
             return uri;
         } else {
             // Android 9 and below: direct File API.
+            boolean music = relDir.equals("Music") || relDir.startsWith("Music/");
+            String sub = relDir.contains("/") ? relDir.substring(relDir.indexOf('/') + 1) : "";
             File dir = new File(Environment.getExternalStoragePublicDirectory(
-                    Environment.DIRECTORY_MUSIC), "thuam/NaRecord-Data/imports");
+                    music ? Environment.DIRECTORY_MUSIC : Environment.DIRECTORY_DOCUMENTS), sub);
             if (!dir.exists() && !dir.mkdirs()) {
                 throw new Exception("Không tạo được thư mục imports");
             }
@@ -702,6 +754,12 @@ public class MainActivity extends Activity {
             sb.append(seg);
         }
         return sb.length() > 0 ? sb.toString() : "Music/thuam";
+    }
+
+    private String projectAudioDir(String projectId) {
+        String id = sanitizeName(projectId, "project");
+        if (id.length() > 80) id = id.substring(0, 80);
+        return "Documents/NaRecord/DuAn/" + id + "/audio";
     }
 
     private void onRecordingChanged(boolean recording) {
@@ -1045,6 +1103,7 @@ public class MainActivity extends Activity {
             throws Exception {
         String dir = sanitizeRelDir(relDir);
         boolean music = dir.equals("Music") || dir.startsWith("Music/");
+        boolean documents = dir.equals("Documents") || dir.startsWith("Documents/");
         if (Build.VERSION.SDK_INT >= 29) {
             Exception lastErr = null;
             if (music) {
@@ -1067,8 +1126,11 @@ public class MainActivity extends Activity {
                 }
             } else {
                 try {
+                    Uri collection = documents
+                            ? MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                            : MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
                     Uri uri = insertStreamViaMediaStore(
-                            MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                            collection,
                             dir, name, mime, src);
                     return new String[]{dir + "/" + name, uri.toString()};
                 } catch (Exception e) {
@@ -1087,7 +1149,7 @@ public class MainActivity extends Activity {
         } else {
             // Android 9 and below: direct File API under public storage.
             String baseType = music ? Environment.DIRECTORY_MUSIC
-                    : Environment.DIRECTORY_DOWNLOADS;
+                    : (documents ? Environment.DIRECTORY_DOCUMENTS : Environment.DIRECTORY_DOWNLOADS);
             String sub = dir.contains("/") ? dir.substring(dir.indexOf('/') + 1) : "";
             try {
                 File dest = writePublicFileStream(baseType, sub, name, src);

@@ -281,6 +281,22 @@
   .fhandle.left{left:0;border-radius:0 0 7px 0}
   .fhandle.right{right:0;border-radius:0 0 0 7px}
   @media (max-width:420px){:root{--hdrw:118px;--rowh:112px}.timebox{font-size:.78rem}h1{font-size:1rem}}
+  /* Phone-first layer editor: every adjustment receives its own full-width
+     touch area, while actions become an easy-to-scan two-column grid. */
+  @media (max-width:600px){
+    .detail{padding:14px 12px;margin-top:10px;border-radius:16px}
+    .detail h3{font-size:1.02rem;line-height:1.3}
+    .detail .dsub{font-size:.86rem;line-height:1.45}
+    .detail .ctl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;margin:12px 0;font-size:.9rem}
+    .detail .ctl label{min-width:0;white-space:normal;align-self:end}
+    .detail .ctl input[type=range]{grid-column:1/-1;width:100%;min-height:38px;margin:0}
+    .detail .ctl .val{min-width:56px;align-self:end;font-size:.94rem}
+    .detail .dsec{margin-top:14px;padding-top:12px;font-size:.82rem}
+    .detail .dbtns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+    .detail .dbtns .dbtn{min-height:48px;justify-content:center;text-align:center;padding:8px 7px;font-size:.84rem;line-height:1.22}
+    .detail .dbtns .dbtn.danger{grid-column:span 2}
+    .detail .armednote,.detail .missingnote{font-size:.88rem;line-height:1.4;padding:10px}
+  }
 </style>
 </head>
 <body>
@@ -437,14 +453,14 @@
   <div class="dlg-card">
     <h3>💾 Tên file</h3>
     <div class="namerow"><input type="text" id="nameInput" /><span class="ext" id="nameExt"></span></div>
-    <p style="margin:8px 0 0;font-size:.8rem;color:var(--ink2)">Mặc định: Music/thuam</p>
+    <p style="margin:8px 0 0;font-size:.8rem;color:var(--ink2)">Mặc định: Documents/NaRecord/DuAn/&lt;mã dự án&gt;</p>
     <label class="chk" id="normRow" style="display:none;margin-top:10px"><input type="checkbox" id="normChk" checked /> Chuẩn hóa âm lượng</label>
-    <label class="chk" id="bundleRow" style="display:none;margin-top:10px"><input type="checkbox" id="bundleChk" /> Đóng gói kèm âm thanh (file nặng, mang đi máy khác được)</label>
-    <p id="refNote" style="display:none;margin:8px 0 0;font-size:.8rem;color:var(--ink2)">Mặc định: file nhẹ vài KB, chỉ chứa liên kết tới file do app quản lý trong NaRecord-Data</p>
+    <label class="chk" id="bundleRow" style="display:none;margin-top:10px"><input type="checkbox" id="bundleChk" checked /> Đóng gói kèm âm thanh (khuyến nghị: mở được trên mọi máy)</label>
+    <p id="refNote" style="display:none;margin:8px 0 0;font-size:.8rem;color:var(--ink2)">Tắt tùy chọn này chỉ khi dự án rất lớn. Khi bật, file dự án tự chứa tất cả audio nên không bị mất liên kết.</p>
     <p id="autoSaveNote" style="display:none;margin:8px 0 0;font-size:.8rem;color:var(--ink2)">Dự án sẽ được tự lưu trước khi xuất</p>
     <div class="dlg-btns" id="nameBtnsWeb"><button class="dbtn" id="nameCancel">Hủy</button><button class="dbtn go" id="nameOk">Lưu</button></div>
     <div class="dlg-btns" id="nameBtnsApk" style="display:none;flex-direction:column">
-      <button class="dbtn go" id="nameSaveDefault" style="justify-content:center">💾 Lưu vào Music/thuam</button>
+      <button class="dbtn go" id="nameSaveDefault" style="justify-content:center">💾 Lưu vào thư mục dự án</button>
       <button class="dbtn" id="nameSavePicker" style="justify-content:center">📂 Chọn vị trí khác…</button>
       <button class="dbtn" id="nameCancelApk" style="justify-content:center">Hủy</button>
     </div>
@@ -1957,7 +1973,7 @@ function hasAndroidSave(){ return !!(window.AndroidSave && (typeof window.Androi
 function hasChunkedSave(){ return !!(window.AndroidSave && typeof window.AndroidSave.beginFile === "function" && typeof window.AndroidSave.appendChunk === "function" && typeof window.AndroidSave.endFile === "function"); }
 function hasTakeSave(){ return !!(window.AndroidSave && typeof window.AndroidSave.beginFileAt === "function" && typeof window.AndroidSave.appendChunk === "function" && typeof window.AndroidSave.endFileAt === "function"); }
 function hasFileRead(){ return !!(window.AndroidFiles && typeof window.AndroidFiles.beginRead === "function" && typeof window.AndroidFiles.readChunk === "function"); }
-function hasCopyPicked(){ return !!(window.AndroidFiles && typeof window.AndroidFiles.copyPickedToData === "function"); }
+function hasCopyPicked(){ return !!(window.AndroidFiles && (typeof window.AndroidFiles.copyPickedToProject === "function" || typeof window.AndroidFiles.copyPickedToData === "function")); }
 function hasFindByRelPath(){ return !!(window.AndroidFiles && typeof window.AndroidFiles.findByRelPath === "function"); }
 function parseManagedOk(raw){
   var s = String(raw || "");
@@ -1976,11 +1992,15 @@ function baseNameFromPath(p){
   var parts = s.split("/");
   return parts[parts.length - 1] || "";
 }
-/* APK 1.10: sao chép ngay file vừa chọn vào Music/thuam/NaRecord-Data/imports để URI bền sau khi tắt app. */
+function projectFolder(){ return "Documents/NaRecord/DuAn/" + ensureProjectId(); }
+/* Sao chép file vào chính thư mục dự án để URI bền sau khi tắt app. */
 function copyPickedToManaged(fileName){
   if(!hasCopyPicked()) return null;
   try{
-    var parsed = parseManagedOk(window.AndroidFiles.copyPickedToData(String(fileName || "")));
+    var raw = (typeof window.AndroidFiles.copyPickedToProject === "function")
+      ? window.AndroidFiles.copyPickedToProject(String(fileName || ""), ensureProjectId())
+      : window.AndroidFiles.copyPickedToData(String(fileName || ""));
+    var parsed = parseManagedOk(raw);
     if(!parsed.uri) return null;
     return { kind:"file", uri:parsed.uri, relPath:parsed.relPath || "", name:baseNameFromPath(parsed.relPath) || String(fileName || "audio") };
   }catch(e){ return null; }
@@ -2066,7 +2086,7 @@ function askFileName(suggested, ext, opts){
     $("normRow").style.display = nameShowNorm ? "flex" : "none";
     $("bundleRow").style.display = nameShowBundle ? "flex" : "none";
     $("refNote").style.display = nameShowBundle ? "block" : "none";
-    if(nameShowBundle) $("bundleChk").checked = false;
+    if(nameShowBundle) $("bundleChk").checked = true;
     $("autoSaveNote").style.display = nameShowNorm ? "block" : "none";
     if(nameShowNorm) $("normChk").checked = true;
     $("nameInput").value = suggested;
@@ -2380,7 +2400,7 @@ function buildProjectBlobV5(onProgress){
       if(!isFileOrigin && hasTakeSave()){
         return bufferToMp3BlobAsync(b).then(function(mp3){
           var fname = "take-" + i + ".mp3";
-          var relDir = "Music/thuam/NaRecord-Data/" + pid;
+          var relDir = "Documents/NaRecord/DuAn/" + pid + "/audio";
           return saveBlobAt(mp3, fname, "audio/mpeg", relDir).then(function(res){
             var ref = { kind:"take", uri:res.uri, relPath:res.relPath, name:fname };
             b._savedRef = ref; b._srcRef = ref;
@@ -2461,7 +2481,13 @@ $("saveProjectBtn").addEventListener("click", function(){
     build.then(function(blob){
       pendingSaveMode = saveMode;
       showProgress("Đang lưu dự án…", 55);
-      return saveBlobToFile(blob, fileName, "application/octet-stream", "", { onProgress: function(p){ showProgress("Đang lưu dự án… " + p + "%", 55 + p * 0.45); } })
+      var progress = function(p){ showProgress("Đang lưu dự án… " + p + "%", 55 + p * 0.45); };
+      /* APK: the normal save keeps the .thuam beside that project's audio.
+         The optional picker still permits an explicit one-off export elsewhere. */
+      var save = (hasTakeSave() && saveMode !== "picker")
+        ? saveBlobAt(blob, fileName, "application/octet-stream", projectFolder(), progress).then(function(res){ return res.relPath; })
+        : saveBlobToFile(blob, fileName, "application/octet-stream", "", { onProgress: progress });
+      return save
       .then(function(loc){
         if(loc === false) throw new Error("Đã hủy lưu");
         if(!loc) throw new Error("Cầu lưu trả OK nhưng không có nơi lưu hợp lệ");
