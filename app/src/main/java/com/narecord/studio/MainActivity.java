@@ -1,6 +1,7 @@
 package com.narecord.studio;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
@@ -78,6 +79,10 @@ public final class MainActivity extends android.app.Activity {
         if (Build.VERSION.SDK_INT >= 33) requestPermissionsIfNeeded();
     }
 
+    /** On Android 13+ the receiver is explicitly private to this app. Older
+     *  Android versions do not expose receiver flags, hence the guarded
+     *  platform call below. */
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     @Override public void onStart() {
         super.onStart();
         IntentFilter filter = new IntentFilter(RecordingService.ACTION_STATE);

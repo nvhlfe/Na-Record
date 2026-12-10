@@ -31,7 +31,7 @@
 
 Để phát hành lâu dài, tạo khóa ký release riêng trong Android Studio. Không dùng `debug.keystore` của app cũ.
 
-Mỗi lần build GitHub cũng chạy Android Lint. Nếu workflow không qua, tải artifact `NaRecordStudio-lint-report` để xem báo cáo trước khi cài APK.
+Mỗi lần build GitHub cũng chạy Android Lint. Lint được lưu thành báo cáo riêng và không chặn APK debug; lỗi biên dịch thực sự vẫn làm workflow dừng. Tải artifact `NaRecordStudio-lint-report` để xem các khuyến nghị trước khi phát hành.
 
 ## UX đã điều chỉnh cho Studio trên điện thoại
 
