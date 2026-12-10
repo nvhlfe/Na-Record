@@ -7,9 +7,6 @@
 <meta name="theme-color" content="#FFF9FA" />
 <link rel="icon" href="data:," />
 <title>Na Record</title>
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 <style>
   :root{
     color-scheme: light;
@@ -296,7 +293,20 @@
     .detail .dbtns .dbtn{min-height:48px;justify-content:center;text-align:center;padding:8px 7px;font-size:.84rem;line-height:1.22}
     .detail .dbtns .dbtn.danger{grid-column:span 2}
     .detail .armednote,.detail .missingnote{font-size:.88rem;line-height:1.4;padding:10px}
+    :root{--hdrw:104px;--rowh:70px}
+    .topbar-in{padding:6px 8px 0}.titlerow{gap:6px}h1{font-size:1rem}
+    #exportMix{min-height:40px;padding:7px 10px;font-size:.76rem;white-space:nowrap}
+    .projrow{gap:4px}.projbtn{min-height:40px;padding:5px 4px;font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .projbtn.undobtn{flex:0 0 38px}.tabs{margin-top:6px}.tabbtn{min-height:38px;font-size:.76rem}
+    details.card{margin-top:8px!important;padding:0 12px}details.card summary{min-height:44px;font-size:.86rem}
+    .thead-col{padding:6px 5px;gap:3px}.ttype,.tstate,.hvol{display:none}.tname{font-size:.72rem}
+    .msrow{flex-direction:row;gap:3px;margin-top:auto}.msbtn{flex:1;min-height:28px;font-size:.62rem}
+    .armbtn{margin-top:auto;min-height:30px;font-size:.62rem}.clip{top:4px;bottom:4px}.cliplabel{font-size:.58rem}
+    #detailArea:not(:empty){position:fixed;left:8px;right:8px;bottom:82px;z-index:58;max-height:min(68vh,580px);overflow:auto;filter:drop-shadow(0 16px 30px rgba(51,39,44,.20))}
+    #detailArea .detail{margin:0;background:rgba(255,255,255,.98)}.detail h3{padding-right:42px}.detailclose{display:flex!important}
+    .dock{padding-left:6px;padding-right:6px}.dock-in{padding:3px 8px 6px;margin-bottom:4px}.dock .recinfo,.dock .meter{display:none}.dock #seek{height:14px;margin:0}.dock .transport{margin:0;gap:6px}.dock .tbtn{min-width:42px;min-height:42px}.dock #recBtn{min-height:44px;padding:6px 13px;font-size:.82rem}
   }
+  .detailclose{display:none;position:absolute;right:10px;top:9px;width:34px;height:34px;border:1px solid var(--line);border-radius:50%;background:#fff;color:var(--ink);font-size:1.2rem;font-weight:800;align-items:center;justify-content:center}
 </style>
 </head>
 <body>
@@ -307,7 +317,7 @@
     <div class="titlerow">
       <h1>🎙️ Na Record</h1>
       <span class="sp"></span>
-      <button id="exportMix">💾 LƯU FILE</button>
+      <button id="exportMix">⬇ Xuất MP3</button>
     </div>
     <div class="projrow">
       <button class="projbtn" id="newProjectBtn">＋ Dự án mới</button>
@@ -369,10 +379,10 @@
           <li>Kéo giữa clip để dời · kéo nắm ⋮ ở 2 đầu để co ngắn · kéo góc trên nhỏ để fade</li>
           <li>Chạm 1 đoạn để chọn: xóa đoạn, tách layer, cắt đầu/đuôi bằng thanh trượt</li>
           <li>Chọn layer để chỉnh Âm lượng / Pan / EQ</li>
-          <li>💾 LƯU FILE ở góc trên · Lưu dự án để thu tiếp sau</li>
-          <li>Lưu dự án: file nhẹ; âm thanh được app quản lý trong Music/thuam/NaRecord-Data</li>
+          <li>⬇ Xuất MP3 ở góc trên · Lưu dự án để thu tiếp sau</li>
+          <li>Lưu dự án: giữ bật “Đóng gói kèm âm thanh” để mở được trên mọi máy</li>
         </ol>
-        <p style="margin:8px 0 0">Đóng trang sẽ mất bản thu chưa lưu dự án</p>
+        <p style="margin:8px 0 0">Nếu app bị tắt khi đang thu, bản thu dở sẽ được đề nghị khôi phục khi mở lại.</p>
       </div>
     </details>
 
@@ -541,6 +551,7 @@ var liveChains = {};           // id -> {gain, panner, bass, mid, treble} của 
 var rafId = null;
 /* Thu âm: thu VÀO layer rec đang armed */
 var recording = false, mediaRecorder = null, recChunks = [], micStream = null, micAnalyser = null;
+var recoveryEnabled = false, recoveryWriteChain = Promise.resolve();
 var recTimerInt = null, liveInt = null, recStartCtx = 0, recStartPos = 0, recTargetId = null, countingDown = false;
 var livePeaks = [];            // đỉnh tín hiệu mic, 10 mẫu/giây — vẽ sóng trực tiếp
 var liveCanvas = null;         // canvas của clip đang thu trực tiếp
@@ -1499,7 +1510,7 @@ function renderDetail(){
   var div = document.createElement("div");
   var id = tr.id;
   div.className = "detail" + (tr.type === "music" ? " musicd" : (tr.type === "sfx" ? " sfxd" : "")) + (tr.type === "rec" && tr.armed && !clipsOf(tr).length ? " armedd" : "");
-  var headHTML = '<h3>' + typeIcon(tr.type) + ' ' + escapeHtml(tr.name) + '</h3>';
+  var headHTML = '<h3>' + typeIcon(tr.type) + ' ' + escapeHtml(tr.name) + '</h3><button class="detailclose" type="button" data-close-detail aria-label="Đóng bảng chỉnh layer">×</button>';
   /* --- Layer TRỐNG --- */
   if(!clipsOf(tr).length){
     if(tr.type === "music"){
@@ -1647,6 +1658,15 @@ function renderMixer(){
   renderMixerSel();
 }
 function renderAll(){ renderTimeline(); renderDetail(); renderMixer(); renderTime(); updateExportBtn(); updateUndoBtns(); }
+
+/* The contextual editor is a bottom sheet on phones; closing it leaves the
+   timeline untouched and avoids forcing a long vertical scroll. */
+$("detailArea").addEventListener("click", function(e){
+  var b = e.target && e.target.closest ? e.target.closest("[data-close-detail]") : null;
+  if(!b) return;
+  selId = null; selClipId = null;
+  renderTimeline(); renderDetail(); renderMixerSel();
+});
 
 /* ============ Tạo layer ============ */
 function openChooser(){
@@ -1811,11 +1831,18 @@ function actuallyRecord(stream, target){
     try{ mediaRecorder = new MediaRecorder(stream, opts); }catch(e){ try{ mediaRecorder = new MediaRecorder(stream); }catch(e2){ mediaRecorder = null; } }
   }
   if(!mediaRecorder){ toast("Không ghi âm được"); cleanupMic(); return; }
-  mediaRecorder.ondataavailable = function(e){ if(e.data && e.data.size) recChunks.push(e.data); };
-  mediaRecorder.onstop = onRecStop;
-  /* Thu VÀO layer target, bắt đầu tại vị trí playhead hiện tại */
   recTargetId = target.id;
   recStartPos = playPos;
+  recoveryEnabled = false; recoveryWriteChain = Promise.resolve();
+  if(hasRecoveryBridge()){
+    try{
+      var journal = String(window.AndroidRecovery.begin(ensureProjectId(), target.name, recStartPos, mediaRecorder.mimeType || "audio/webm") || "");
+      recoveryEnabled = journal.indexOf("OK") === 0;
+    }catch(e){ recoveryEnabled = false; }
+  }
+  mediaRecorder.ondataavailable = function(e){ if(e.data && e.data.size){ recChunks.push(e.data); queueRecoveryChunk(e.data); } };
+  mediaRecorder.onstop = onRecStop;
+  /* Thu VÀO layer target, bắt đầu tại vị trí playhead hiện tại */
   livePeaks = [];
   lastLoudAt = 0;
   recording = true; recStartCtx = performance.now();
@@ -1909,7 +1936,9 @@ function onRecStop(){
   var type = (mediaRecorder && mediaRecorder.mimeType) || "audio/webm";
   var blob = new Blob(recChunks, { type: type });
   cleanupMic(); mediaRecorder = null;
-  blob.arrayBuffer().then(function(ab){ return AC.decodeAudioData(ab); }).then(function(buf){
+  /* Wait for the final MediaRecorder timeslice to reach the recovery file
+     before decoding. If decoding fails, the journal remains for next launch. */
+  recoveryWriteChain.catch(function(){}).then(function(){ return blob.arrayBuffer(); }).then(function(ab){ return AC.decodeAudioData(ab); }).then(function(buf){
     if(!target){ $("recStatus").textContent = "Layer đã bị xóa — mất bản thu."; renderAll(); return; }
     buf._origin = "rec"; buf._srcRef = null; buf._savedRef = null;
     pushHistory();
@@ -1921,12 +1950,43 @@ function onRecStop(){
     showStudioTab();
     renderAll();
     $("recStatus").textContent = "✔ Đã thu vào “" + target.name + "”";
+    clearRecovery();
     toast("Thu xong");
   }).catch(function(){
     recTargetId = null;
     renderAll();
     $("recStatus").textContent = "Lỗi xử lý bản thu — thu lại.";
   });
+}
+
+function restoreInterruptedRecording(meta){
+  ensureCtx();
+  $("recStatus").textContent = "Đang khôi phục bản thu dở…";
+  readFileByUri(meta.uri).then(function(ab){ return AC.decodeAudioData(ab.slice(0)); }).then(function(buf){
+    var layer = createLayer("rec");
+    layer.name = "Khôi phục — " + String(meta.layerName || "Giọng");
+    layer.armed = false;
+    buf._origin = "rec"; buf._srcRef = null; buf._savedRef = null;
+    layer.clips = [newClip(buf, Math.max(0, parseFloat(meta.startSeconds) || 0))];
+    selId = layer.id; selClipId = layer.clips[0].id;
+    clearRecovery(); showStudioTab(); renderAll();
+    $("recStatus").textContent = "✔ Đã khôi phục bản thu vào “" + layer.name + "”";
+    toast("Đã khôi phục bản thu dở");
+  }).catch(function(){
+    $("recStatus").textContent = "Không đọc được bản thu dở — file vẫn được giữ để thử lại.";
+    toast("Không khôi phục được bản thu dở");
+  });
+}
+function checkInterruptedRecording(){
+  if(!hasRecoveryBridge() || typeof window.AndroidRecovery.pending !== "function") return;
+  var raw = "";
+  try{ raw = String(window.AndroidRecovery.pending() || ""); }catch(e){ return; }
+  if(!raw) return;
+  var meta; try{ meta = JSON.parse(raw); }catch(e){ return; }
+  setTimeout(function(){
+    var seconds = Math.max(0, parseFloat(meta.startSeconds) || 0);
+    if(window.confirm("Có một bản thu chưa hoàn tất (" + Math.round((meta.bytes || 0)/1024) + " KB). Khôi phục thành layer mới tại " + fmt(seconds) + "?")) restoreInterruptedRecording(meta);
+  }, 450);
 }
 
 /* ============ Transport ============ */
@@ -2075,6 +2135,27 @@ function readFileByUri(uri){
       setTimeout(next, 0);
     })();
   });
+}
+function hasRecoveryBridge(){ return !!(window.AndroidRecovery && typeof window.AndroidRecovery.begin === "function"); }
+function appendRecoveryBytes(u8){
+  var CH = 24 * 1024, i = 0;
+  while(i < u8.length){
+    var part = u8.subarray(i, Math.min(i + CH, u8.length)), bin = "";
+    for(var j=0;j<part.length;j++) bin += String.fromCharCode(part[j]);
+    var r = String(window.AndroidRecovery.append(btoa(bin)) || "");
+    if(r.indexOf("OK") !== 0) throw new Error(r || "Không ghi được bản thu dự phòng");
+    i += part.length;
+  }
+}
+function queueRecoveryChunk(blob){
+  if(!recoveryEnabled || !blob || !blob.size) return;
+  recoveryWriteChain = recoveryWriteChain.then(function(){
+    return blob.arrayBuffer().then(function(ab){ appendRecoveryBytes(new Uint8Array(ab)); });
+  }).catch(function(){ recoveryEnabled = false; });
+}
+function clearRecovery(){
+  recoveryEnabled = false;
+  try{ if(window.AndroidRecovery && typeof window.AndroidRecovery.clear === "function") window.AndroidRecovery.clear(); }catch(e){}
 }
 function errText(e){ var s = (e && e.message) ? String(e.message) : String(e || "Lỗi không rõ"); s = s.replace(/\s+/g, " ").trim(); return s.length > 160 ? s.slice(0, 160) + "…" : s; }
 function yieldToMain(){ return new Promise(function(r){ setTimeout(r, 0); }); }
@@ -3213,6 +3294,7 @@ window.addEventListener("resize", function(){ clearTimeout(rszT); rszT = setTime
 
 renderAll();
 checkAutoSaveRestore();
+checkInterruptedRecording();
 </script>
 </body>
 </html>

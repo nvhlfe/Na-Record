@@ -77,6 +77,12 @@ public class MainActivity extends Activity {
     private final Object readLock = new Object();
     private InputStream readStream;
     private boolean readEof = false;
+
+    // An interrupted WebView recording used to be lost because its chunks
+    // lived only in JavaScript RAM. This journal is appended every chunk and
+    // deliberately survives process death until the page confirms recovery.
+    private final Object recoveryLock = new Object();
+    private FileOutputStream recoveryOut;
     private ServerSocket serverSocket;
     private byte[] indexBytes;
     private volatile boolean serverRunning = false;
@@ -353,6 +359,96 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ---------------- Interrupted-recording journal ----------------
+    public class RecoveryBridge {
+        private File recoveryDir() {
+            File d = new File(getFilesDir(), "recording-recovery");
+            if (!d.exists()) d.mkdirs();
+            return d;
+        }
+        private File audioFile() { return new File(recoveryDir(), "pending.webm"); }
+        private File metaFile() { return new File(recoveryDir(), "pending.json"); }
+        private void closeRecoveryLocked() {
+            if (recoveryOut != null) {
+                try { recoveryOut.getFD().sync(); } catch (Exception ignored) { }
+                try { recoveryOut.close(); } catch (Exception ignored) { }
+            }
+            recoveryOut = null;
+        }
+
+        @JavascriptInterface
+        public String begin(String projectId, String layerName, double startSeconds, String mime) {
+            synchronized (recoveryLock) {
+                try {
+                    closeRecoveryLocked();
+                    File audio = audioFile();
+                    if (audio.exists()) audio.delete();
+                    String meta = "{\"projectId\":" + jsonString(projectId)
+                            + ",\"layerName\":" + jsonString(layerName)
+                            + ",\"startSeconds\":" + startSeconds
+                            + ",\"mime\":" + jsonString(mime) + "}";
+                    FileOutputStream mos = new FileOutputStream(metaFile(), false);
+                    try { mos.write(meta.getBytes("UTF-8")); mos.getFD().sync(); }
+                    finally { mos.close(); }
+                    recoveryOut = new FileOutputStream(audio, false);
+                    return "OK";
+                } catch (Exception e) {
+                    closeRecoveryLocked();
+                    return "ERROR: " + shortMsg(e);
+                }
+            }
+        }
+
+        /** Appends one MediaRecorder timeslice and synchronizes it to disk. */
+        @JavascriptInterface
+        public String append(String base64) {
+            synchronized (recoveryLock) {
+                try {
+                    if (recoveryOut == null) return "ERROR: No active recovery journal";
+                    byte[] data = Base64.decode(base64, Base64.NO_WRAP);
+                    if (data.length > 0) recoveryOut.write(data);
+                    recoveryOut.flush();
+                    recoveryOut.getFD().sync();
+                    return "OK";
+                } catch (Exception e) {
+                    return "ERROR: " + shortMsg(e);
+                }
+            }
+        }
+
+        /** Metadata + private file URI, or an empty string when no recovery exists. */
+        @JavascriptInterface
+        public String pending() {
+            synchronized (recoveryLock) {
+                try {
+                    closeRecoveryLocked();
+                    File audio = audioFile(), meta = metaFile();
+                    if (!audio.exists() || audio.length() == 0 || !meta.exists()) return "";
+                    InputStream is = new FileInputStream(meta);
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    byte[] buf = new byte[1024]; int n;
+                    while ((n = is.read(buf)) > 0) out.write(buf, 0, n);
+                    is.close();
+                    String raw = new String(out.toByteArray(), "UTF-8").trim();
+                    if (!raw.endsWith("}")) return "";
+                    return raw.substring(0, raw.length() - 1)
+                            + ",\"uri\":" + jsonString(Uri.fromFile(audio).toString())
+                            + ",\"bytes\":" + audio.length() + "}";
+                } catch (Exception e) { return ""; }
+            }
+        }
+
+        @JavascriptInterface
+        public String clear() {
+            synchronized (recoveryLock) {
+                closeRecoveryLocked();
+                try { audioFile().delete(); } catch (Exception ignored) { }
+                try { metaFile().delete(); } catch (Exception ignored) { }
+                return "OK";
+            }
+        }
+    }
+
     // ---------------- Location-based file bridge (web core v5) ----------------
     // Project files reference audio by location: music the user already has
     // on the device is stored as a content:// URI (from the file chooser),
@@ -477,7 +573,10 @@ public class MainActivity extends Activity {
                     if (uri == null || uri.trim().length() == 0) {
                         return "ERROR: URI rỗng";
                     }
-                    readStream = getContentResolver().openInputStream(Uri.parse(uri.trim()));
+                    Uri parsed = Uri.parse(uri.trim());
+                    readStream = "file".equalsIgnoreCase(parsed.getScheme())
+                            ? new FileInputStream(new File(parsed.getPath()))
+                            : getContentResolver().openInputStream(parsed);
                     if (readStream == null) {
                         return "ERROR: Không mở được file: " + uri;
                     }
@@ -1266,6 +1365,13 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        // Android 15 enforces edge-to-edge for targetSdk 35. The editor has
+        // its own sticky header, so let the framework reserve the status-bar
+        // inset instead of drawing the project controls underneath it.
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(true);
+        }
+
         requestNeededPermissions();
 
         int port;
@@ -1300,6 +1406,7 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new SaveBridge(), "AndroidSave");
         webView.addJavascriptInterface(new RecordBridge(), "AndroidRecord");
         webView.addJavascriptInterface(new FilesBridge(), "AndroidFiles");
+        webView.addJavascriptInterface(new RecoveryBridge(), "AndroidRecovery");
         webView.setDownloadListener(new android.webkit.DownloadListener() {
             @Override
             public void onDownloadStart(String url, String userAgent,
@@ -1529,6 +1636,13 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         try { stopService(new Intent(this, RecordingService.class)); } catch (Exception ignored) { }
         synchronized (readLock) { closeReadLocked(); }
+        synchronized (recoveryLock) {
+            if (recoveryOut != null) {
+                try { recoveryOut.getFD().sync(); } catch (Exception ignored) { }
+                try { recoveryOut.close(); } catch (Exception ignored) { }
+                recoveryOut = null;
+            }
+        }
         releaseActivityWakeLock();
         serverRunning = false;
         try { if (serverSocket != null) serverSocket.close(); } catch (Exception ignored) { }
@@ -1543,7 +1657,7 @@ public class MainActivity extends Activity {
         + "if(document.getElementById('studio-mobile-polish')) return;\n"
         + "var s=document.createElement('style'); s.id='studio-mobile-polish';\n"
         + "s.textContent='@media(max-width:600px){"
-        + ":root{--hdrw:124px;--rowh:96px}.wrap{padding-left:10px;padding-right:10px}"
+        + ":root{--hdrw:104px;--rowh:70px}.wrap{padding-left:10px;padding-right:10px}"
         + ".topbar-in{padding-left:10px;padding-right:10px}.tabs{overflow-x:auto;justify-content:flex-start}"
         + ".tabbtn{flex:0 0 auto;min-width:86px;padding-left:12px;padding-right:12px}"
         + ".card{padding:12px;border-radius:16px}.createbar{gap:8px}.quickbtn,#createLayerBtn,.filebtn{min-height:48px}"
