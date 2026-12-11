@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
     private String pendingPickerName;
 
     private WebView webView;
+    private FrameLayout rootView;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest pendingPermRequest;
     private PowerManager.WakeLock activityWakeLock;
@@ -184,6 +185,7 @@ public class MainActivity extends Activity {
             int bg = dark ? 0xFF141219 : 0xFFFFF9FA;
             getWindow().getDecorView().setBackgroundColor(bg);
             if (webView != null) webView.setBackgroundColor(bg);
+            if (rootView != null) rootView.setBackgroundColor(bg);
             getWindow().setStatusBarColor(bg);
             getWindow().setNavigationBarColor(bg);
             if (Build.VERSION.SDK_INT >= 30) {
@@ -212,7 +214,63 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Chọn thư mục đã có file (ưu tiên thứ tự đầu danh sách). */
+    private String pickExistingDir(String[] candidates) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            for (String d : candidates) {
+                Cursor c = null;
+                try {
+                    c = getContentResolver().query(
+                            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                            new String[]{MediaStore.MediaColumns._ID},
+                            MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?",
+                            new String[]{d + "/%"}, null);
+                    if (c != null && c.moveToFirst()) return d;
+                } catch (Exception ignored) {
+                } finally {
+                    if (c != null) c.close();
+                }
+            }
+        }
+        return candidates[0];
+    }
+
+    /** Mở thư mục trong ứng dụng Tệp; không được thì mở bộ chọn thư mục ngay tại đó. */
+    private void openFolderUi(String dir) {
+        Uri doc = android.provider.DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents", "primary:" + dir);
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(doc, android.provider.DocumentsContract.Document.MIME_TYPE_DIR);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(i);
+            return;
+        } catch (Exception first) {
+            // thử cách 2
+        }
+        try {
+            Intent t = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            t.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, doc);
+            t.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(t);
+        } catch (Exception second) {
+            Toast.makeText(this, "Thư mục: " + dir, Toast.LENGTH_LONG).show();
+        }
+    }
+
     public class SaveBridge {
+        /** kind = "mp3" (file xuất) hoặc "project" (dự án). Trả "OK:<thư mục>". */
+        @JavascriptInterface
+        public String openFolder(String kind) {
+            final String dir = pickExistingDir("project".equals(kind)
+                    ? new String[]{"Documents/duan", "Download/duan", "Download/thuam", "Documents/thuam"}
+                    : new String[]{"Music/Filethuam", "Download/Filethuam", "Music/thuam", "Download/thuam"});
+            runOnUiThread(new Runnable() {
+                @Override public void run() { openFolderUi(dir); }
+            });
+            return "OK:" + dir;
+        }
+
         // ----- Chunked transfer: the page streams a big file in pieces -----
         @JavascriptInterface
         public String beginFile(String fileName, String mimeType) {
@@ -302,7 +360,8 @@ public class MainActivity extends Activity {
                     File tmp = finishChunkLocked();
                     String name = chunkName;
                     String mime = chunkMime;
-                    String relDir = (chunkRelDir != null) ? chunkRelDir : "Music/thuam";
+                    String relDir = (chunkRelDir != null) ? chunkRelDir
+                            : (name != null && name.toLowerCase().endsWith(".thuam") ? "Documents/duan" : "Music/Filethuam");
                     String[] res = saveStreamToFinalAt(name, mime, tmp, relDir);
                     return "OK:" + res[0] + ":" + res[1];
                 } catch (Exception e) {
@@ -540,7 +599,7 @@ public class MainActivity extends Activity {
          *  or "ERROR: ..." on failure. */
         @JavascriptInterface
         public String copyPickedToData(String name) {
-            return copyPickedToDirectory(name, "Music/thuam/NaRecord-Data/imports");
+            return copyPickedToDirectory(name, "Documents/duan/imports");
         }
 
         /** Keeps imported audio with its project instead of a shared cache. */
@@ -774,10 +833,13 @@ public class MainActivity extends Activity {
             String selection = MediaStore.MediaColumns.DISPLAY_NAME + "=? AND ("
                     + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR "
                     + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR "
+                    + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR "
+                    + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR "
+                    + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR "
                     + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? )";
             c = getContentResolver().query(collection,
                     new String[]{MediaStore.MediaColumns._ID}, selection,
-                    new String[]{name, "Music/thuam/%", "Download/thuam/%", "Documents/NaRecord/%"},
+                    new String[]{name, "Music/Filethuam/%", "Download/duan/%", "Documents/duan/%", "Music/thuam/%", "Download/thuam/%", "Documents/NaRecord/%"},
                     MediaStore.MediaColumns.DATE_MODIFIED + " DESC");
             if (c != null && c.moveToFirst()) {
                 return ContentUris.withAppendedId(collection, c.getLong(0));
@@ -818,7 +880,7 @@ public class MainActivity extends Activity {
      *  identical existing copy (same name + same size) is reused instead
      *  of duplicating. The result is verified by reading it back. */
     private Uri copyUriToImports(Uri srcUri, String displayName) throws Exception {
-        return copyUriToManagedDir(srcUri, displayName, "Music/thuam/NaRecord-Data/imports");
+        return copyUriToManagedDir(srcUri, displayName, "Documents/duan/imports");
     }
 
     /** Copies a picked document into the supplied stable project folder. */
@@ -908,13 +970,13 @@ public class MainActivity extends Activity {
             if (sb.length() > 0) sb.append("/");
             sb.append(seg);
         }
-        return sb.length() > 0 ? sb.toString() : "Music/thuam";
+        return sb.length() > 0 ? sb.toString() : "Music/Filethuam";
     }
 
     private String projectAudioDir(String projectId) {
         String id = sanitizeName(projectId, "project");
         if (id.length() > 80) id = id.substring(0, 80);
-        return "Documents/NaRecord/DuAn/" + id + "/audio";
+        return "Documents/duan/" + id + "/audio";
     }
 
     private void onRecordingChanged(boolean recording) {
@@ -1056,8 +1118,8 @@ public class MainActivity extends Activity {
             try {
                 insertViaMediaStore(
                         MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-                        "Music/thuam", name, data);
-                return "Music/thuam/" + name;
+                        "Music/Filethuam", name, data);
+                return "Music/Filethuam/" + name;
             } catch (Exception e) {
                 lastErr = e;
             }
@@ -1065,8 +1127,8 @@ public class MainActivity extends Activity {
             try {
                 insertViaMediaStore(
                         MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-                        "Download/thuam", name, data);
-                return "Download/thuam/" + name;
+                        "Download/Filethuam", name, data);
+                return "Download/Filethuam/" + name;
             } catch (Exception e) {
                 lastErr = e;
             }
@@ -1074,11 +1136,11 @@ public class MainActivity extends Activity {
         } else {
             // Android 9 and below: direct File API, Music/thuam first.
             try {
-                writePublicFile(Environment.DIRECTORY_MUSIC, "thuam", name, data);
-                return "Music/thuam/" + name;
+                writePublicFile(Environment.DIRECTORY_MUSIC, "Filethuam", name, data);
+                return "Music/Filethuam/" + name;
             } catch (Exception e) {
-                writePublicFile(Environment.DIRECTORY_DOWNLOADS, "thuam", name, data);
-                return "Download/thuam/" + name;
+                writePublicFile(Environment.DIRECTORY_DOWNLOADS, "Filethuam", name, data);
+                return "Download/Filethuam/" + name;
             }
         }
     }
@@ -1185,27 +1247,27 @@ public class MainActivity extends Activity {
             try {
                 insertStreamViaMediaStore(
                         MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-                        "Music/thuam", name, mime, src);
-                return "Music/thuam/" + name;
+                        "Music/Filethuam", name, mime, src);
+                return "Music/Filethuam/" + name;
             } catch (Exception e) {
                 lastErr = e;
             }
             try {
                 insertStreamViaMediaStore(
                         MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-                        "Download/thuam", name, mime, src);
-                return "Download/thuam/" + name;
+                        "Download/Filethuam", name, mime, src);
+                return "Download/Filethuam/" + name;
             } catch (Exception e) {
                 lastErr = e;
             }
             throw lastErr;
         } else {
             try {
-                writePublicFileStream(Environment.DIRECTORY_MUSIC, "thuam", name, src);
-                return "Music/thuam/" + name;
+                writePublicFileStream(Environment.DIRECTORY_MUSIC, "Filethuam", name, src);
+                return "Music/Filethuam/" + name;
             } catch (Exception e) {
-                writePublicFileStream(Environment.DIRECTORY_DOWNLOADS, "thuam", name, src);
-                return "Download/thuam/" + name;
+                writePublicFileStream(Environment.DIRECTORY_DOWNLOADS, "Filethuam", name, src);
+                return "Download/Filethuam/" + name;
             }
         }
     }
@@ -1221,29 +1283,29 @@ public class MainActivity extends Activity {
             Exception lastErr = null;
             try {
                 insertStreamViaMediaStore(
-                        MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-                        "Download/thuam", name, mime, src);
-                return "Download/thuam/" + name;
+                        MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                        "Documents/duan", name, mime, src);
+                return "Documents/duan/" + name;
             } catch (Exception e) {
                 lastErr = e;
             }
             try {
                 insertStreamViaMediaStore(
-                        MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-                        "Documents/thuam", name, mime, src);
-                return "Documents/thuam/" + name;
+                        MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                        "Download/duan", name, mime, src);
+                return "Download/duan/" + name;
             } catch (Exception e) {
                 lastErr = e;
             }
             throw lastErr;
         } else {
-            // Android 9 and below: direct File API, Downloads first.
+            // Android 9 trở xuống: ghi trực tiếp vào thư mục công cộng.
             try {
-                writePublicFileStream(Environment.DIRECTORY_DOWNLOADS, "thuam", name, src);
-                return "Download/thuam/" + name;
+                writePublicFileStream(Environment.DIRECTORY_DOCUMENTS, "duan", name, src);
+                return "Documents/duan/" + name;
             } catch (Exception e) {
-                writePublicFileStream(Environment.DIRECTORY_DOCUMENTS, "thuam", name, src);
-                return "Documents/thuam/" + name;
+                writePublicFileStream(Environment.DIRECTORY_DOWNLOADS, "duan", name, src);
+                return "Download/duan/" + name;
             }
         }
     }
@@ -1294,8 +1356,8 @@ public class MainActivity extends Activity {
                 try {
                     Uri uri = insertStreamViaMediaStore(
                             MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-                            "Download/thuam", name, mime, src);
-                    return new String[]{"Download/thuam/" + name, uri.toString()};
+                            "Download/duan", name, mime, src);
+                    return new String[]{"Download/duan/" + name, uri.toString()};
                 } catch (Exception e) {
                     lastErr = e;
                 }
@@ -1314,7 +1376,7 @@ public class MainActivity extends Activity {
                 return new String[]{dir + "/" + name, Uri.fromFile(dest).toString()};
             } catch (Exception e) {
                 String fbDir = music ? ("Download" + dir.substring("Music".length()))
-                        : "Download/thuam";
+                        : "Download/duan";
                 String fbSub = fbDir.contains("/") ? fbDir.substring(fbDir.indexOf('/') + 1) : "";
                 File dest = writePublicFileStream(Environment.DIRECTORY_DOWNLOADS, fbSub, name, src);
                 return new String[]{fbDir + "/" + name, Uri.fromFile(dest).toString()};
@@ -1440,22 +1502,28 @@ public class MainActivity extends Activity {
         }
 
         webView = new WebView(this);
-        webView.setLayoutParams(new FrameLayout.LayoutParams(
+        rootView = new FrameLayout(this);
+        rootView.setBackgroundColor(0xFF141219);
+        rootView.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        setContentView(webView);
+        setContentView(rootView);
 
         // On Android 15, targetSdk 35 apps are rendered edge-to-edge even
         // when the old decor-fit flag is set. Give the WebView the real system
         // insets so HTML never starts behind the status or navigation icons.
+        // Padding đặt trên khung bao ngoài (WebView bỏ qua padding của chính nó), nên nội dung web
+        // luôn nằm dưới thanh trạng thái và trên thanh điều hướng; bàn phím cũng đẩy nội dung lên.
         if (Build.VERSION.SDK_INT >= 30) {
-            webView.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            rootView.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
                 @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
-                    android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
-                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                    return insets;
+                    android.graphics.Insets bars = insets.getInsets(
+                            WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                    android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
+                    v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
+                    return WindowInsets.CONSUMED;
                 }
             });
-            webView.requestApplyInsets();
+            rootView.requestApplyInsets();
         }
 
         WebSettings s = webView.getSettings();

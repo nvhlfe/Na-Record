@@ -331,7 +331,9 @@
   .quickbtn{min-height:42px}
   .zoombar{margin-bottom:8px;gap:6px}
   .zbtn{min-height:32px;padding:4px 10px;font-size:.8rem}
-  details.card#guideBox{margin-top:14px!important}
+  #folderRow{display:none;margin:0 0 8px}
+  #folderRow.show{display:block}
+  #openFolderBtn{min-height:38px;padding:6px 14px;font-size:.85rem}
   @media (max-width:420px){ h1 .mic{display:none} }
 
   html[data-theme="dark"]{
@@ -403,7 +405,9 @@
       <button class="projbtn" id="saveProjectBtn">💾 Lưu dự án</button>
       <button class="projbtn" id="openProjectBtn">📂 Mở dự án</button>
       <div class="sep"></div>
-      <button class="projbtn" id="guideBtn">📖 Hướng dẫn</button>
+      <button class="projbtn" id="openMp3DirBtn">📂 Thư mục file MP3</button>
+      <button class="projbtn" id="openProjDirBtn">📂 Thư mục dự án</button>
+      <div class="sep"></div>
       <button class="projbtn" id="themeBtn">☀️ Giao diện sáng</button>
       <input type="file" id="projectFile" accept=".thuam" />
     </div>
@@ -418,6 +422,7 @@
 
 <div class="wrap">
 <main>
+    <div id="folderRow"><button class="projbtn" id="openFolderBtn">📂 Mở thư mục</button></div>
 
   <!-- ===== TAB STUDIO ===== -->
   <section class="tabpanel on" id="tab-studio">
@@ -472,23 +477,7 @@
 
     <div id="detailArea"></div>
 
-    <details class="card" id="guideBox" style="margin-top:0">
-      <summary>📖 Hướng dẫn</summary>
-      <div class="guide">
-        <ol style="padding-left:20px;margin:10px 0 4px">
-          <li>＋ Tạo layer → chọn Nhạc / Hiệu ứng / Thu âm</li>
-          <li>Layer Thu âm: bấm ● ARM rồi 🔴 THU</li>
-          <li>Kéo giữa clip để dời · kéo nắm ⋮ ở 2 đầu để co ngắn · kéo góc trên nhỏ để fade</li>
-          <li>Chạm 1 đoạn để chọn: xóa đoạn, tách layer, cắt đầu/đuôi bằng thanh trượt</li>
-          <li>Chọn layer để chỉnh Âm lượng / Pan / EQ</li>
-          <li>⬇ Xuất MP3 ở góc trên · Lưu dự án để thu tiếp sau</li>
-          <li>Lưu dự án: giữ bật “Đóng gói kèm âm thanh” để mở được trên mọi máy</li>
-        </ol>
-        <p style="margin:8px 0 0">Nếu app bị tắt khi đang thu, bản thu dở sẽ được đề nghị khôi phục khi mở lại.</p>
-      </div>
-    </details>
-
-  </section>
+      </section>
 
   <!-- ===== TAB MIXER ===== -->
   <section class="tabpanel" id="tab-mixer">
@@ -543,14 +532,14 @@
   <div class="dlg-card">
     <h3>💾 Tên file</h3>
     <div class="namerow"><input type="text" id="nameInput" /><span class="ext" id="nameExt"></span></div>
-    <p style="margin:8px 0 0;font-size:.8rem;color:var(--ink2)">Mặc định: Documents/NaRecord/DuAn/&lt;mã dự án&gt;</p>
+    <p id="nameHint" style="margin:8px 0 0;font-size:.8rem;color:var(--ink2)">Mặc định: Music/Filethuam</p>
     <label class="chk" id="normRow" style="display:none;margin-top:10px"><input type="checkbox" id="normChk" checked /> Chuẩn hóa âm lượng</label>
     <label class="chk" id="bundleRow" style="display:none;margin-top:10px"><input type="checkbox" id="bundleChk" checked /> Đóng gói kèm âm thanh (khuyến nghị: mở được trên mọi máy)</label>
     <p id="refNote" style="display:none;margin:8px 0 0;font-size:.8rem;color:var(--ink2)">Tắt tùy chọn này chỉ khi dự án rất lớn. Khi bật, file dự án tự chứa tất cả audio nên không bị mất liên kết.</p>
     <p id="autoSaveNote" style="display:none;margin:8px 0 0;font-size:.8rem;color:var(--ink2)">Dự án sẽ được tự lưu trước khi xuất</p>
     <div class="dlg-btns" id="nameBtnsWeb"><button class="dbtn" id="nameCancel">Hủy</button><button class="dbtn go" id="nameOk">Lưu</button></div>
     <div class="dlg-btns" id="nameBtnsApk" style="display:none;flex-direction:column">
-      <button class="dbtn go" id="nameSaveDefault" style="justify-content:center">💾 Lưu vào thư mục dự án</button>
+      <button class="dbtn go" id="nameSaveDefault" style="justify-content:center">💾 Lưu vào thư mục mặc định</button>
       <button class="dbtn" id="nameSavePicker" style="justify-content:center">📂 Chọn vị trí khác…</button>
       <button class="dbtn" id="nameCancelApk" style="justify-content:center">Hủy</button>
     </div>
@@ -2112,7 +2101,7 @@ function clearPresetMark(){ document.querySelectorAll(".preset").forEach(functio
 var nameResolve = null, nameExt = "";
 var nameShowNorm = false, pendingNormalize = false;
 var nameShowBundle = false, pendingBundle = false;
-var pendingSaveMode = "auto"; /* auto | default (Music/thuam) | picker */
+var pendingSaveMode = "auto"; /* auto | default (Music/Filethuam) | picker */
 function hasAndroidSave(){ return !!(window.AndroidSave && (typeof window.AndroidSave.saveFile === "function" || typeof window.AndroidSave.saveFileWithPicker === "function" || typeof window.AndroidSave.beginFile === "function" || typeof window.AndroidSave.beginFileAt === "function")); }
 function hasChunkedSave(){ return !!(window.AndroidSave && typeof window.AndroidSave.beginFile === "function" && typeof window.AndroidSave.appendChunk === "function" && typeof window.AndroidSave.endFile === "function"); }
 function hasTakeSave(){ return !!(window.AndroidSave && typeof window.AndroidSave.beginFileAt === "function" && typeof window.AndroidSave.appendChunk === "function" && typeof window.AndroidSave.endFileAt === "function"); }
@@ -2136,7 +2125,7 @@ function baseNameFromPath(p){
   var parts = s.split("/");
   return parts[parts.length - 1] || "";
 }
-function projectFolder(){ return "Documents/NaRecord/DuAn/" + ensureProjectId(); }
+function projectFolder(){ return "Documents/duan/" + ensureProjectId(); }
 /* Sao chép file vào chính thư mục dự án để URI bền sau khi tắt app. */
 function copyPickedToManaged(fileName){
   if(!hasCopyPicked()) return null;
@@ -2246,6 +2235,7 @@ function yieldToMain(){ return new Promise(function(r){ setTimeout(r, 0); }); }
 function askFileName(suggested, ext, opts){
   return new Promise(function(resolve){
     nameResolve = resolve; nameExt = ext; pendingSaveMode = "auto";
+    $("nameHint").textContent = "Mặc định: " + (/thuam/i.test(String(ext)) ? "Documents/duan" : "Music/Filethuam");
     nameShowNorm = !!(opts && opts.norm);
     nameShowBundle = !!(opts && opts.bundle);
     $("normRow").style.display = nameShowNorm ? "flex" : "none";
@@ -2380,7 +2370,7 @@ function autoSaveProjectToIdb(){
     return idbSet(AUTOSAVE_KEY, rec).then(function(){ return rec; });
   });
 }
-/* Lớp phụ (best effort): ghi thêm file NaRecord-AutoSave.thuam vào Music/thuam qua cầu chunked */
+/* Lớp phụ (best effort): ghi thêm file NaRecord-AutoSave.thuam vào Music/Filethuam qua cầu chunked */
 function autoSaveProjectToFile(blob){
   if(!hasChunkedSave() || !blob) return Promise.resolve(false);
   pendingSaveMode = "default";
@@ -2565,7 +2555,7 @@ function buildProjectBlobV5(onProgress){
       if(!isFileOrigin && hasTakeSave()){
         return bufferToMp3BlobAsync(b).then(function(mp3){
           var fname = "take-" + i + ".mp3";
-          var relDir = "Documents/NaRecord/DuAn/" + pid + "/audio";
+          var relDir = "Documents/duan/" + pid + "/audio";
           return saveBlobAt(mp3, fname, "audio/mpeg", relDir).then(function(res){
             var ref = { kind:"take", uri:res.uri, relPath:res.relPath, name:fname };
             b._savedRef = ref; b._srcRef = ref;
@@ -2656,11 +2646,11 @@ $("saveProjectBtn").addEventListener("click", function(){
       .then(function(loc){
         if(loc === false) throw new Error("Đã hủy lưu");
         if(!loc) throw new Error("Cầu lưu trả OK nhưng không có nơi lưu hợp lệ");
-        var where = (typeof loc === "string") ? loc : ("Music/thuam/" + fileName);
+        var where = (typeof loc === "string") ? loc : (saveDirLabel(fileName) + "/" + fileName);
         hideProgress();
         if(bundle) $("exportStatus").textContent = "Đã lưu dự án: " + where + " — đã đóng gói kèm âm thanh";
         else $("exportStatus").textContent = "Đã lưu dự án: " + where + " — file chỉ vài KB, chứa liên kết tới các file âm thanh";
-        toast("Đã lưu dự án");
+        toast("Đã lưu dự án"); showFolderBtn("x.thuam");
       });
     })
     .catch(function(e){
@@ -2987,8 +2977,8 @@ function soloFileName(l){
   var n = l.name.replace(/[^\w\-]+/g, "-").replace(/^-+|-+$/g, "");
   return "NaRecord-" + (n || "layer") + ".mp3";
 }
-/* ===== Lưu file — mặc định Music/thuam trong APK, chọn vị trí khi cần =====
-   pendingSaveMode=default: AndroidSave.saveFile (APK lưu vào Music/thuam)
+/* ===== Lưu file — mặc định Music/Filethuam trong APK, chọn vị trí khi cần =====
+   pendingSaveMode=default: AndroidSave.saveFile (APK lưu vào Music/Filethuam)
    pendingSaveMode=picker: AndroidSave.saveFileWithPicker (chọn vị trí khác)
    Chrome: showSaveFilePicker · Cuối: tải xuống mặc định */
 function blobToBase64(blob, cb){
@@ -3033,7 +3023,7 @@ function saveBlobChunked(blob, fileName, mime, onProgress){
     return sendNext().then(function(){
       var end = String(window.AndroidSave.endFile() || "");
       var e = bridgeErr(end); if(e) throw new Error(e.replace(/^ERROR:?\s*/, ""));
-      var loc = end.replace(/^OK:?\s*/, "").trim(); /* nơi lưu thực tế, ví dụ Music/thuam/<tên> */
+      var loc = end.replace(/^OK:?\s*/, "").trim(); /* nơi lưu thực tế, ví dụ Music/Filethuam/<tên> */
       if(!loc) throw new Error("Cầu lưu trả OK nhưng không có nơi lưu hợp lệ");
       return loc;
     }).catch(function(err){
@@ -3091,12 +3081,12 @@ function saveBlobToFile(blob, fileName, mime, note, opts){
   if(hasChunkedSave()){
     var useOldPicker = mode === "picker" && blob.size < 8 * 1024 * 1024 && typeof window.AndroidSave.saveFileWithPicker === "function";
     if(!useOldPicker){
-      if(mode === "picker" && blob.size >= 8 * 1024 * 1024) $("exportStatus").textContent = "File lớn — sẽ lưu vào Music/thuam";
+      if(mode === "picker" && blob.size >= 8 * 1024 * 1024) $("exportStatus").textContent = "File lớn — sẽ lưu vào " + saveDirLabel(fileName);
       $("exportStatus").textContent = "Đang lưu…"; toast("Đang lưu…");
       return saveBlobChunked(blob, fileName, mime, onProgress).then(function(loc){
         if(!loc) throw new Error("Cầu lưu trả OK nhưng không có nơi lưu hợp lệ");
         $("exportStatus").textContent = "✔ Đã lưu " + loc + curSaveNote;
-        toast("Đã lưu " + fileName);
+        toast("Đã lưu " + fileName); showFolderBtn(fileName);
         return loc;
       });
     }
@@ -3104,12 +3094,12 @@ function saveBlobToFile(blob, fileName, mime, note, opts){
   }
   return new Promise(function(resolve, reject){
     if(mode === "default" && window.AndroidSave && typeof window.AndroidSave.saveFile === "function"){
-      $("exportStatus").textContent = "Đang lưu vào Music/thuam…"; toast("Đang lưu…");
+      $("exportStatus").textContent = "Đang lưu vào " + saveDirLabel(fileName) + "…"; toast("Đang lưu…");
       blobToBase64(blob, function(b64){
         try{ window.AndroidSave.saveFile(fileName, b64); }catch(e){ reject(e); return; }
-        $("exportStatus").textContent = "✔ Đã lưu Music/thuam/" + fileName + curSaveNote;
-        toast("Đã lưu vào Music/thuam");
-        resolve("Music/thuam/" + fileName);
+        $("exportStatus").textContent = "✔ Đã lưu " + saveDirLabel(fileName) + "/" + fileName + curSaveNote;
+        toast("Đã lưu vào " + saveDirLabel(fileName)); showFolderBtn(fileName);
+        resolve(saveDirLabel(fileName) + "/" + fileName);
       });
       return;
     }
@@ -3140,9 +3130,9 @@ function saveBlobToFile(blob, fileName, mime, note, opts){
       $("exportStatus").textContent = "Đang lưu…"; toast("Đang lưu…");
       blobToBase64(blob, function(b64){
         try{ window.AndroidSave.saveFile(fileName, b64); }catch(e){ reject(e); return; }
-        $("exportStatus").textContent = "✔ Đã lưu Music/thuam/" + fileName + curSaveNote;
-        toast("Đã lưu vào Music/thuam");
-        resolve("Music/thuam/" + fileName);
+        $("exportStatus").textContent = "✔ Đã lưu " + saveDirLabel(fileName) + "/" + fileName + curSaveNote;
+        toast("Đã lưu vào " + saveDirLabel(fileName)); showFolderBtn(fileName);
+        resolve(saveDirLabel(fileName) + "/" + fileName);
       });
       return;
     }
@@ -3350,7 +3340,7 @@ $("exportMix").addEventListener("click", function(){
     .then(function(rec){ asOk = true; return autoSaveProjectToFile(rec.blob); }, function(){ return false; })
     .then(function(){
       $("exportStatus").textContent = asOk ? "Đã tự lưu dự án ✓" : "Tự lưu dự án lỗi — vẫn xuất tiếp";
-      showProgress("Đang trộn & nén MP3… 0%", 5);
+      hideFolderBtn(); showProgress("Đang trộn & nén MP3… 0%", 5);
       return renderSegmentedMp3(mixSpec(), wantNorm, function(p, measuring){ showProgress((measuring ? "Đang đo âm lượng… " : "Đang trộn & nén MP3… ") + p + "%", 5 + p * 0.65); });
     })
     .then(function(r){
@@ -3375,7 +3365,7 @@ $("exportMix").addEventListener("click", function(){
 function exportSolo(l){
   if(exporting){ toast("Đang xuất — chờ xong đã"); return; }
   exporting = true; setBusyBridge(true); requestWakeLock();
-  showProgress("Đang trộn & nén MP3… 0%", 5);
+  hideFolderBtn(); showProgress("Đang trộn & nén MP3… 0%", 5);
   renderSegmentedMp3(soloSpec(l), false, function(p){ showProgress("Đang trộn & nén MP3… " + p + "%", 5 + p * 0.7); })
   .then(function(r){ return r.blob; })
   .then(function(mp3){
@@ -3408,6 +3398,24 @@ document.addEventListener("keydown", function(e){
 var rszT = null;
 window.addEventListener("resize", function(){ clearTimeout(rszT); rszT = setTimeout(function(){ renderTimeline(); if(recording) drawLiveWave(); }, 250); });
 
+/* ===== v1.3.1: nút mở thư mục vừa lưu ===== */
+function saveDirLabel(n){ return /\.thuam$/i.test(String(n || "")) ? "Documents/duan" : "Music/Filethuam"; }
+var folderKind = "mp3";
+function showFolderBtn(name){
+  if(!(window.AndroidSave && typeof AndroidSave.openFolder === "function")) return;
+  folderKind = /\.thuam$/i.test(String(name || "")) ? "project" : "mp3";
+  $("openFolderBtn").textContent = folderKind === "project" ? "📂 Mở thư mục dự án" : "📂 Mở thư mục file MP3";
+  $("folderRow").classList.add("show");
+}
+function hideFolderBtn(){ $("folderRow").classList.remove("show"); }
+function openFolder(kind){
+  if(!(window.AndroidSave && typeof AndroidSave.openFolder === "function")){ toast("Chỉ mở được thư mục trong app Android"); return; }
+  try{ AndroidSave.openFolder(kind); }catch(e){ toast("Không mở được thư mục"); }
+}
+$("openFolderBtn").addEventListener("click", function(){ openFolder(folderKind); });
+$("openMp3DirBtn").addEventListener("click", function(){ openFolder("mp3"); });
+$("openProjDirBtn").addEventListener("click", function(){ openFolder("project"); });
+
 /* ===== v1.3: menu ⋯, giao diện sáng/tối, gợi ý tai nghe, đệm đáy theo chiều cao thanh điều khiển ===== */
 (function(){
   var menu = $("menuPop"), mbtn = $("menuBtn");
@@ -3419,10 +3427,6 @@ window.addEventListener("resize", function(){ clearTimeout(rszT); rszT = setTime
   });
   menu.addEventListener("click", function(e){ if(e.target.closest && e.target.closest("button")) setTimeout(closeMenu, 0); });
   document.addEventListener("click", function(e){ if(!menu.contains(e.target) && e.target !== mbtn) closeMenu(); });
-  $("guideBtn").addEventListener("click", function(){
-    showStudioTab(); var d = $("guideBox"); d.open = true;
-    setTimeout(function(){ try{ d.scrollIntoView({ block: "center", behavior: "smooth" }); }catch(e){} }, 60);
-  });
   function applyTheme(t, redraw){
     document.documentElement.setAttribute("data-theme", t);
     $("themeBtn").textContent = t === "dark" ? "☀️ Giao diện sáng" : "🌙 Giao diện tối";

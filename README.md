@@ -1,5 +1,12 @@
 # Na Record Studio
 
+## Studio 1.3.1 — sửa header bị đè, đổi tên thư mục, nút mở thư mục
+
+- Sửa thanh trạng thái đè lên tiêu đề: WebView nay nằm trong một khung bao ngoài, khung này mới nhận padding theo thanh trạng thái, thanh điều hướng và bàn phím.
+- Dự án lưu ở thư mục `duan` (`Documents/duan`, dự phòng `Download/duan`); file MP3 xuất lưu ở `Music/Filethuam` (dự phòng `Download/Filethuam`). Bản cũ trong `thuam` / `NaRecord` vẫn mở được.
+- Thêm nút "Mở thư mục" hiện sau khi xuất MP3 hoặc lưu dự án, và 2 mục "Thư mục file MP3" / "Thư mục dự án" trong menu ⋯.
+- Bỏ phần Hướng dẫn.
+
 ## Studio 1.3.0 — giao diện gọn + chế độ tối, sửa lỗi tự lưu
 
 - **Sửa lỗi quan trọng:** máy chủ nội bộ trước đây dùng cổng ngẫu nhiên nên mỗi lần mở app là một "trang mới" và bản tự lưu (IndexedDB) không bao giờ tìm lại được. Nay dùng cổng cố định 47831 (nếu bị chiếm mới chuyển sang cổng ngẫu nhiên).
