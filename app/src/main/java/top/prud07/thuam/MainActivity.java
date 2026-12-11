@@ -40,6 +40,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 
@@ -99,7 +100,7 @@ public class MainActivity extends Activity {
         is.close();
         indexBytes = baos.toByteArray();
 
-        serverSocket = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+        serverSocket = openLoopbackServer();
         serverRunning = true;
         Thread t = new Thread(new Runnable() {
             @Override public void run() {
@@ -158,6 +159,59 @@ public class MainActivity extends Activity {
     }
 
     // ---------------- Download bridge: save exported files ----------------
+    /**
+     * Cổng cố định: địa chỉ trang web (http://127.0.0.1:cổng) giữ nguyên giữa các lần mở app, nên
+     * IndexedDB/localStorage (bản tự lưu, chế độ sáng/tối) còn nguyên. Cổng ngẫu nhiên trước đây khiến
+     * mỗi lần mở app là một "trang mới" và bản tự lưu không bao giờ tìm lại được.
+     */
+    private static final int FIXED_PORT = 47831;
+
+    private ServerSocket openLoopbackServer() throws Exception {
+        InetAddress lo = InetAddress.getByName("127.0.0.1");
+        try {
+            ServerSocket s = new ServerSocket();
+            s.setReuseAddress(true);
+            s.bind(new InetSocketAddress(lo, FIXED_PORT), 50);
+            return s;
+        } catch (Exception busy) {
+            return new ServerSocket(0, 50, lo);
+        }
+    }
+
+    // ---------- Giao diện sáng/tối: đồng bộ thanh trạng thái + thanh điều hướng ----------
+    private void applySystemBars(boolean dark) {
+        try {
+            int bg = dark ? 0xFF141219 : 0xFFFFF9FA;
+            getWindow().getDecorView().setBackgroundColor(bg);
+            if (webView != null) webView.setBackgroundColor(bg);
+            getWindow().setStatusBarColor(bg);
+            getWindow().setNavigationBarColor(bg);
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsetsController c = getWindow().getInsetsController();
+                if (c != null) {
+                    int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    c.setSystemBarsAppearance(dark ? 0 : mask, mask);
+                }
+            } else if (Build.VERSION.SDK_INT >= 23) {
+                View d = getWindow().getDecorView();
+                int f = d.getSystemUiVisibility();
+                int m = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                        | (Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+                d.setSystemUiVisibility(dark ? (f & ~m) : (f | m));
+            }
+        } catch (Exception ignored) { }
+    }
+
+    public class UiBridge {
+        @JavascriptInterface
+        public void setDark(final boolean dark) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { applySystemBars(dark); }
+            });
+        }
+    }
+
     public class SaveBridge {
         // ----- Chunked transfer: the page streams a big file in pieces -----
         @JavascriptInterface
@@ -1423,6 +1477,7 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new RecordBridge(), "AndroidRecord");
         webView.addJavascriptInterface(new FilesBridge(), "AndroidFiles");
         webView.addJavascriptInterface(new RecoveryBridge(), "AndroidRecovery");
+        webView.addJavascriptInterface(new UiBridge(), "AndroidUi");
         webView.setDownloadListener(new android.webkit.DownloadListener() {
             @Override
             public void onDownloadStart(String url, String userAgent,

@@ -1,5 +1,20 @@
 # Na Record Studio
 
+## Studio 1.3.0 — giao diện gọn + chế độ tối, sửa lỗi tự lưu
+
+- **Sửa lỗi quan trọng:** máy chủ nội bộ trước đây dùng cổng ngẫu nhiên nên mỗi lần mở app là một "trang mới" và bản tự lưu (IndexedDB) không bao giờ tìm lại được. Nay dùng cổng cố định 47831 (nếu bị chiếm mới chuyển sang cổng ngẫu nhiên).
+- Thanh trên gọn một hàng: tên app, hoàn tác/làm lại, menu ⋯ (Dự án mới, Lưu, Mở, Hướng dẫn, Giao diện sáng/tối) và nút Xuất MP3.
+- Chế độ tối mặc định (có thể đổi sang sáng trong menu ⋯), thanh trạng thái/điều hướng đổi màu theo.
+- Gợi ý tai nghe đóng được và nhớ lựa chọn; "Hướng dẫn" chuyển xuống cuối tab Studio; đệm đáy trang tự khớp chiều cao thanh điều khiển.
+
+## Studio 1.2.2 — xuất MP3 theo đoạn, thu mono, khóa ký cố định
+
+- Xuất MP3 (toàn bộ dự án và từng layer) trộn + nén theo từng đoạn 60 giây rồi ghi dần; RAM chỉ giữ 1 đoạn nên dự án dài hàng giờ không còn dựng cả bản trộn trong bộ nhớ. Chuẩn hóa âm lượng đo đỉnh 1 lượt rồi trộn lượt 2.
+- Thu âm mono (giọng) — file và RAM nhẹ hơn một nửa. Xung vang dùng chung giữa các đoạn nên tiếng vang liền mạch.
+- Hộp thoại khôi phục bản thu dở dùng giao diện của app; bấm Hủy sẽ bỏ hẳn bản thu đó (trước đây hỏi lại mỗi lần mở app).
+- Gỡ mã native không dùng (`com.narecord.studio`) và bản sao thứ hai của bộ mã hóa MP3 trong chú thích (nhỏ hơn ~200 KB).
+- Build ký bằng khóa cố định `keystore/debug.keystore`: bản mới cài đè lên bản cũ được. Lần đầu chuyển sang khóa này phải gỡ bản cũ một lần.
+
 ## Studio 1.2 — project-safe storage and recovery
 
 - Default project saves are self-contained: audio is embedded in the `.thuam` package, so it can be opened after files are moved or on another phone.
